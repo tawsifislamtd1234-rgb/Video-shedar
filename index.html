@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MC Shader Studio</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@300;400;500;600&display=swap');
+
+:root {
+  --g1: #22c55e;
+  --g2: #16a34a;
+  --g3: #052e16;
+  --gold: #f59e0b;
+  --sky: #38bdf8;
+  --bg: #060d06;
+  --surface: #0d1a0d;
+  --surface2: #122012;
+  --border: #1a3a1a;
+  --border2: #234523;
+  --text: #bbf7d0;
+  --muted: #4ade8066;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Animated scanlines */
+body::after {
+  content:'';
+  position:fixed; inset:0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 4px);
+  pointer-events:none; z-index:9999;
+}
+
+/* Starfield bg */
+body::before {
+  content:'';
+  position:fixed; inset:0;
+  background:
+    radial-gradient(ellipse 80% 50% at 20% 80%, rgba(34,197,94,0.04) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 20%, rgba(56,189,248,0.03) 0%, transparent 50%);
+  pointer-events:none; z-index:0;
+}
+
+/* ── HEADER ── */
+header {
+  position: relative; z-index:1;
+  padding: 28px 20px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.logo-icon {
+  width: 44px; height: 44px;
+  background: linear-gradient(135deg, #22c55e, #16a34a);
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  clip-path: polygon(4px 0%, calc(100% - 4px) 0%, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0% calc(100% - 4px), 0% 4px);
+  box-shadow: 0 0 24px rgba(34,197,94,0.4);
+}
+
+.logo-text {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 11px;
+  color: var(--g1);
+  text-shadow: 0 0 20px rgba(34,197,94,0.5);
+  line-height: 1.6;
+}
+.logo-text span {
+  display: block;
+  font-family: 'Inter', sans-serif;
+  font-size: 10px;
+  font-weight: 300;
+  color: var(--muted);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+
+.header-badge {
+  background: rgba(34,197,94,0.08);
+  border: 1px solid var(--border2);
+  padding: 6px 14px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 2px;
+  color: var(--g1);
+  text-transform: uppercase;
+  clip-path: polygon(8px 0%,100% 0%,100% 100%,0% 100%,0% 8px);
+}
+
+/* ── MAIN ── */
+.app {
+  position: relative; z-index:1;
+  max-width: 1400px;
+  margin: 24px auto 0;
+  padding: 0 20px 40px;
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 20px;
+  align-items: start;
+}
+
+@media(max-width:900px){
+  .app { grid-template-columns:1fr; }
+}
+
+/* ── CANVAS PANEL ── */
+.canvas-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.canvas-wrap {
+  position: relative;
+  background: #000;
+  border: 1px solid var(--border2);
+  overflow: hidden;
+  aspect-ratio: 16/9;
+  box-shadow:
+    0 0 0 1px rgba(34,197,94,0.05),
+    0 0 60px rgba(34,197,94,0.08),
+    0 24px 80px rgba(0,0,0,0.6);
+}
+
+/* Glowing corners */
+.canvas-wrap::before, .canvas-wrap::after {
+  content:'';
+  position:absolute; z-index:3;
+  width:30px; height:30px;
+  border-color: var(--g1);
+  border-style: solid;
+  opacity: 0.7;
+}
+.canvas-wrap::before { top:0; left:0; border-width: 2px 0 0 2px; }
+.canvas-wrap::after  { bottom:0; right:0; border-width: 0 2px 2px 0; }
+
+.canvas-corner-tr, .canvas-corner-bl {
+  position:absolute; z-index:3;
+  width:30px; height:30px;
+  border-color: var(--g1);
+  border-style: solid;
+  opacity: 0.7;
+}
+.canvas-corner-tr { top:0; right:0; border-width: 2px 2px 0 0; }
+.canvas-corner-bl { bottom:0; left:0; border-width: 0 0 2px 2px; }
+
+canvas#glCanvas {
+  width:100%; height:100%;
+  display:block;
+}
+video#srcVideo { display:none; }
+
+/* Upload overlay */
+.upload-overlay {
+  position:absolute; inset:0; z-index:2;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  background: linear-gradient(135deg, rgba(6,13,6,0.97), rgba(13,26,13,0.95));
+  cursor:pointer;
+  transition: all 0.3s;
+  gap: 12px;
+}
+.upload-overlay:hover { background: rgba(13,26,13,0.88); }
+.upload-overlay.hidden { opacity:0; pointer-events:none; }
+
+.upload-ring {
+  width: 96px; height: 96px;
+  border: 2px solid var(--border2);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 40px;
+  position: relative;
+  animation: spin-ring 8s linear infinite;
+}
+.upload-ring::before {
+  content:'';
+  position:absolute; inset:-2px;
+  border-radius:50%;
+  border: 2px solid transparent;
+  border-top-color: var(--g1);
+  border-right-color: var(--g1);
+  animation: spin-ring 3s linear infinite;
+}
+@keyframes spin-ring {
+  to { transform: rotate(360deg); }
+}
+
+.upload-overlay h2 {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 10px;
+  color: var(--g1);
+  text-shadow: 0 0 12px rgba(34,197,94,0.6);
+  letter-spacing: 1px;
+}
+.upload-overlay p {
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+/* HUD overlay badges */
+.hud {
+  position:absolute; inset:0; z-index:2;
+  pointer-events:none;
+  display:none;
+}
+.hud.visible { display:block; }
+
+.hud-shader {
+  position:absolute; top:12px; left:12px;
+  background: rgba(0,0,0,0.75);
+  border: 1px solid rgba(34,197,94,0.4);
+  padding: 5px 12px;
+  font-family:'Press Start 2P', monospace;
+  font-size: 7px;
+  color: var(--g1);
+  text-shadow: 0 0 8px var(--g1);
+  backdrop-filter: blur(4px);
+}
+
+.hud-fps {
+  position:absolute; top:12px; right:12px;
+  background: rgba(0,0,0,0.75);
+  border: 1px solid rgba(56,189,248,0.3);
+  padding: 5px 12px;
+  font-family:'Press Start 2P', monospace;
+  font-size: 7px;
+  color: var(--sky);
+  backdrop-filter: blur(4px);
+}
+
+.hud-rec {
+  position:absolute; bottom:12px; left:12px;
+  background: rgba(0,0,0,0.75);
+  border: 1px solid rgba(239,68,68,0.4);
+  padding: 5px 12px;
+  font-family:'Press Start 2P', monospace;
+  font-size: 7px;
+  color: #f87171;
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
+.hud-rec.active { display:flex; }
+
+.rec-dot {
+  width:6px; height:6px;
+  border-radius:50%;
+  background:#ef4444;
+  animation: blink 1s infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* ── TIMELINE ── */
+.timeline {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.time-display {
+  font-family:'Press Start 2P', monospace;
+  font-size: 8px;
+  color: var(--sky);
+  white-space: nowrap;
+  min-width: 80px;
+}
+
+#timeRange {
+  flex:1;
+  -webkit-appearance:none;
+  height: 3px;
+  background: var(--border2);
+  outline: none;
+  cursor: pointer;
+}
+#timeRange::-webkit-slider-thumb {
+  -webkit-appearance:none;
+  width:12px; height:12px;
+  background: var(--sky);
+  border-radius:0;
+  box-shadow: 0 0 8px rgba(56,189,248,0.6);
+  cursor:pointer;
+}
+
+/* ── CONTROLS BOTTOM BAR ── */
+.controls-bar {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 12px 16px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.btn {
+  background: transparent;
+  border: 1px solid var(--border2);
+  color: var(--text);
+  padding: 8px 16px;
+  font-family:'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.15s;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) {
+  background: rgba(255,255,255,0.05);
+  border-color: var(--g1);
+  color: var(--g1);
+}
+.btn:disabled { opacity:0.3; cursor:not-allowed; }
+
+.btn.primary {
+  background: var(--g2);
+  border-color: var(--g1);
+  color: #fff;
+  font-weight: 600;
+}
+.btn.primary:hover:not(:disabled) {
+  background: var(--g1);
+  box-shadow: 0 0 20px rgba(34,197,94,0.35);
+  color: var(--g3);
+}
+
+.btn.danger {
+  border-color: #dc2626;
+  color: #f87171;
+}
+.btn.danger:hover:not(:disabled) {
+  background: rgba(239,68,68,0.1);
+  box-shadow: 0 0 12px rgba(239,68,68,0.2);
+}
+
+.btn.download {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.btn.download:hover:not(:disabled) {
+  background: rgba(245,158,11,0.1);
+  box-shadow: 0 0 16px rgba(245,158,11,0.25);
+}
+
+.btn-icon { font-size:15px; }
+
+.rec-status {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 1px;
+}
+.rec-status.recording { color: #f87171; }
+
+/* ── RIGHT SIDEBAR ── */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.card-header {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-header-icon {
+  width:20px; height:20px;
+  background: rgba(34,197,94,0.12);
+  border: 1px solid var(--border2);
+  display:grid; place-items:center;
+  font-size:11px;
+}
+
+.card-title {
+  font-family:'Press Start 2P', monospace;
+  font-size: 7px;
+  color: var(--gold);
+  letter-spacing:1px;
+}
+
+.card-body { padding: 12px 14px; }
+
+/* Shader selector */
+.shader-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.shader-opt {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 9px 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+.shader-opt:hover {
+  background: rgba(34,197,94,0.06);
+  border-color: var(--border2);
+}
+.shader-opt.active {
+  background: rgba(34,197,94,0.12);
+  border-color: var(--g1);
+  color: var(--g1);
+}
+
+.shader-pip {
+  width: 10px; height: 10px;
+  border-radius: 0;
+  flex-shrink: 0;
+}
+.shader-opt.active .shader-pip { background: var(--g1); }
+.shader-opt:not(.active) .shader-pip { background: var(--border2); }
+
+.shader-desc {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Sliders */
+.sliders { display:flex; flex-direction:column; gap:11px; }
+
+.sl-row { display:flex; flex-direction:column; gap:5px; }
+
+.sl-head {
+  display:flex; justify-content:space-between;
+  font-size: 11px;
+  font-weight:600;
+  letter-spacing:1.5px;
+  color: #86efac;
+  text-transform:uppercase;
+}
+
+.sl-val {
+  font-family:'Press Start 2P', monospace;
+  font-size:8px;
+  color: var(--gold);
+}
+
+input[type=range].sl {
+  width:100%;
+  -webkit-appearance:none;
+  height:3px;
+  background: var(--border2);
+  outline:none;
+  border-radius:0;
+}
+input[type=range].sl::-webkit-slider-thumb {
+  -webkit-appearance:none;
+  width:13px; height:13px;
+  background: var(--g1);
+  cursor:pointer;
+  border-radius:0;
+  box-shadow: 0 0 8px rgba(34,197,94,0.5);
+}
+
+/* Export card */
+.export-info {
+  background: rgba(245,158,11,0.05);
+  border: 1px solid rgba(245,158,11,0.15);
+  padding: 10px 12px;
+  font-size: 11px;
+  color: #fcd34d;
+  line-height: 1.7;
+  margin-bottom: 10px;
+}
+
+.export-info strong { color: var(--gold); font-weight:600; }
+
+.export-btns { display:flex; flex-direction:column; gap:7px; }
+
+.dl-btn {
+  background: transparent;
+  border: 1px solid var(--border2);
+  color: var(--text);
+  padding: 9px 14px;
+  cursor: pointer;
+  font-size:12px;
+  font-weight:500;
+  letter-spacing:1px;
+  transition: all 0.15s;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-family:'Inter', sans-serif;
+  width: 100%;
+}
+.dl-btn:disabled { opacity:0.3; cursor:not-allowed; }
+.dl-btn.snapshot:hover:not(:disabled) {
+  background: rgba(56,189,248,0.08);
+  border-color: var(--sky);
+  color: var(--sky);
+}
+.dl-btn.record:hover:not(:disabled) {
+  background: rgba(239,68,68,0.08);
+  border-color: #ef4444;
+  color: #f87171;
+}
+.dl-btn.stop-rec:hover:not(:disabled) {
+  background: rgba(245,158,11,0.08);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.progress-bar-wrap {
+  height:3px;
+  background: var(--border);
+  margin-top:8px;
+  display:none;
+}
+.progress-bar-wrap.visible { display:block; }
+.progress-bar {
+  height:100%;
+  background: var(--g1);
+  width:0%;
+  transition: width 0.3s;
+  box-shadow: 0 0 6px rgba(34,197,94,0.6);
+}
+
+/* Status bar */
+.statusbar {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:11px;
+  color: rgba(74,222,128,0.5);
+  letter-spacing:1px;
+  padding: 8px 0 0;
+}
+.status-led {
+  width:5px; height:5px;
+  border-radius:50%;
+  background: var(--g1);
+  box-shadow: 0 0 6px var(--g1);
+  animation: pulse 2s infinite;
+  flex-shrink:0;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+input[type=file] { display:none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">⛏</div>
+    <div class="logo-text">
+      SHADER STUDIO
+      <span>WebGL · Real-time Processing</span>
+    </div>
+  </div>
+  <div class="header-badge">v2.0 · GLSL</div>
+</header>
+
+<div class="app">
+
+  <!-- LEFT: Canvas -->
+  <div class="canvas-panel">
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="glCanvas"></canvas>
+      <video id="srcVideo" loop playsinline></video>
+
+      <div class="canvas-corner-tr"></div>
+      <div class="canvas-corner-bl"></div>
+
+      <!-- HUD -->
+      <div class="hud" id="hud">
+        <div class="hud-shader" id="hudShader">SEUS SONIC</div>
+        <div class="hud-fps" id="hudFps">60 FPS</div>
+        <div class="hud-rec" id="hudRec">
+          <div class="rec-dot"></div> REC
+        </div>
+      </div>
+
+      <!-- Upload -->
+      <div class="upload-overlay" id="uploadOverlay">
+        <div class="upload-ring">📦</div>
+        <h2>LOAD VIDEO</h2>
+        <p>Click or drag & drop</p>
+      </div>
+    </div>
+
+    <!-- Timeline -->
+    <div class="timeline">
+      <div class="time-display" id="timeDisplay">00:00 / 00:00</div>
+      <input type="range" id="timeRange" min="0" max="100" value="0" step="0.05">
+    </div>
+
+    <!-- Controls bar -->
+    <div class="controls-bar">
+      <button class="btn" id="uploadBtn" onclick="document.getElementById('fileInput').click()">
+        <span class="btn-icon">📂</span> Load Video
+      </button>
+      <button class="btn primary" id="playBtn" onclick="togglePlay()" disabled>
+        <span id="playIcon">▶</span> Play
+      </button>
+      <button class="btn" id="screenshotBtn" onclick="takeScreenshot()" disabled title="Save current frame as PNG">
+        <span class="btn-icon">📸</span> Screenshot
+      </button>
+      <button class="btn danger" id="recBtn" onclick="toggleRecord()" disabled title="Record with shader applied">
+        <span class="btn-icon">⏺</span> <span id="recLabel">Record</span>
+      </button>
+      <button class="btn download" id="dlBtn" onclick="downloadRecording()" disabled title="Download recorded video">
+        <span class="btn-icon">⬇</span> Download
+      </button>
+      <div class="rec-status" id="recStatus">Ready</div>
+    </div>
+
+    <div class="statusbar">
+      <div class="status-led"></div>
+      <span id="statusTxt">Upload a Minecraft video to begin</span>
+    </div>
+  </div>
+
+  <!-- RIGHT: Sidebar -->
+  <div class="sidebar">
+
+    <!-- Shader Presets -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-header-icon">✨</div>
+        <div class="card-title">SHADER PRESET</div>
+      </div>
+      <div class="card-body">
+        <div class="shader-grid">
+          <button class="shader-opt active" data-shader="seus" data-name="SEUS SONIC" onclick="selectShader(this)">
+            <div class="shader-pip"></div>
+            SEUS (Sonic Ultra)
+            <span class="shader-desc">Warm</span>
+          </button>
+          <button class="shader-opt" data-shader="bsl" data-name="BSL" onclick="selectShader(this)">
+            <div class="shader-pip"></div>
+            BSL Shaders
+            <span class="shader-desc">Cool</span>
+          </button>
+          <button class="shader-opt" data-shader="complementary" data-name="COMPLEMENTARY" onclick="selectShader(this)">
+            <div class="shader-pip"></div>
+            Complementary
+            <span class="shader-desc">Vivid</span>
+          </button>
+          <button class="shader-opt" data-shader="chocapic" data-name="CHOCAPIC" onclick="selectShader(this)">
+            <div class="shader-pip"></div>
+            Chocapic Ultra
+            <span class="shader-desc">Cinematic</span>
+          </button>
+          <button class="shader-opt" data-shader="vanilla" data-name="VANILLA+" onclick="selectShader(this)">
+            <div class="shader-pip"></div>
+            Vanilla Plus
+            <span class="shader-desc">Subtle</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tune -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-header-icon">🎛</div>
+        <div class="card-title">TUNE SHADER</div>
+      </div>
+      <div class="card-body">
+        <div class="sliders">
+          <div class="sl-row">
+            <div class="sl-head">Bloom <span class="sl-val" id="vBloom">0.60</span></div>
+            <input type="range" class="sl" min="0" max="1" step="0.01" value="0.6" oninput="setP('bloom',this,'vBloom')">
+          </div>
+          <div class="sl-row">
+            <div class="sl-head">Saturation <span class="sl-val" id="vSat">1.30</span></div>
+            <input type="range" class="sl" min="0.5" max="2.5" step="0.01" value="1.3" oninput="setP('saturation',this,'vSat')">
+          </div>
+          <div class="sl-row">
+            <div class="sl-head">Contrast <span class="sl-val" id="vCon">1.10</span></div>
+            <input type="range" class="sl" min="0.5" max="2.0" step="0.01" value="1.1" oninput="setP('contrast',this,'vCon')">
+          </div>
+          <div class="sl-row">
+            <div class="sl-head">God Rays <span class="sl-val" id="vRay">0.50</span></div>
+            <input type="range" class="sl" min="0" max="1" step="0.01" value="0.5" oninput="setP('godrays',this,'vRay')">
+          </div>
+          <div class="sl-row">
+            <div class="sl-head">Vignette <span class="sl-val" id="vVig">0.40</span></div>
+            <input type="range" class="sl" min="0" max="1" step="0.01" value="0.4" oninput="setP('vignette',this,'vVig')">
+          </div>
+          <div class="sl-row">
+            <div class="sl-head">Warm Tone <span class="sl-val" id="vWarm">0.30</span></div>
+            <input type="range" class="sl" min="0" max="1" step="0.01" value="0.3" oninput="setP('warm',this,'vWarm')">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Export -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-header-icon">💾</div>
+        <div class="card-title">EXPORT</div>
+      </div>
+      <div class="card-body">
+        <div class="export-info">
+          <strong>Screenshot</strong> — saves current frame as PNG.<br>
+          <strong>Record</strong> — captures shader-applied video via MediaRecorder (WebM).
+        </div>
+        <div class="export-btns">
+          <button class="dl-btn snapshot" id="snapDlBtn" onclick="takeScreenshot()" disabled>
+            📷 &nbsp;Save Frame as PNG
+          </button>
+          <button class="dl-btn record" id="recDlBtn" onclick="toggleRecord()" disabled>
+            ⏺ &nbsp;<span id="recDlLabel">Start Recording</span>
+          </button>
+          <button class="dl-btn stop-rec" id="dlWebmBtn" onclick="downloadRecording()" disabled>
+            ⬇ &nbsp;Download WebM Video
+          </button>
+        </div>
+        <div class="progress-bar-wrap" id="progressWrap">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <div class="statusbar" style="padding-top:10px">
+          <div class="status-led"></div>
+          <span id="exportStatus">No recording yet</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="video/*">
+
+<script>
+// ── State ──────────────────────────────────────────────────────
+const canvas   = document.getElementById('glCanvas');
+const video    = document.getElementById('srcVideo');
+const overlay  = document.getElementById('uploadOverlay');
+const playBtn  = document.getElementById('playBtn');
+const playIcon = document.getElementById('playIcon');
+const hud      = document.getElementById('hud');
+const hudShader= document.getElementById('hudShader');
+const hudFps   = document.getElementById('hudFps');
+const hudRec   = document.getElementById('hudRec');
+const statusTxt= document.getElementById('statusTxt');
+const recStatus= document.getElementById('recStatus');
+const exportStatus=document.getElementById('exportStatus');
+const timeRange= document.getElementById('timeRange');
+const timeDisp = document.getElementById('timeDisplay');
+
+let gl, prog, tex, animId;
+let videoLoaded = false, playing = false;
+let mediaRecorder = null, recChunks = [], recBlob = null;
+let isRecording = false;
+let lastFrameTime = performance.now(), fps = 60, frameCount = 0;
+
+let P = {
+  bloom:0.6, saturation:1.3, contrast:1.1,
+  godrays:0.5, vignette:0.4, warm:0.3,
+  shader:'seus', time:0
+};
+
+// ── Shaders ────────────────────────────────────────────────────
+const VS=`attribute vec2 a;varying vec2 uv;void main(){uv=a*.5+.5;uv.y=1.-uv.y;gl_Position=vec4(a,0,1);}`;
+
+const FS=`
+precision highp float;
+varying vec2 uv;
+uniform sampler2D tex;
+uniform float uBloom,uSat,uCon,uRay,uVig,uWarm,uTime;
+uniform int uShader;
+
+float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
+
+vec3 blur(vec2 p,float r){
+  vec3 s=vec3(0.);float w=0.;
+  for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){
+    float wt=1./(1.+float(x*x+y*y));
+    s+=texture2D(tex,p+vec2(float(x),float(y))*r*.004).rgb*wt;w+=wt;
+  }return s/w;
+}
+
+vec3 bloom(vec3 c,vec2 p,float a){
+  vec3 b=blur(p,1.5);
+  return c+max(b-.65,vec3(0.))*2.5*a*1.8;
+}
+
+vec3 rays(vec3 c,vec2 p,float a){
+  vec2 ctr=vec2(.65,.25);
+  vec3 s=vec3(0.);
+  for(int i=0;i<16;i++){
+    float t=float(i)/16.;
+    s+=texture2D(tex,mix(p,ctr,t*.4)).rgb*(1.-t);
+  }
+  s/=16.;
+  float m=max(0.,1.-length(p-ctr)*2.);
+  return c+s*m*a*.5;
+}
+
+vec3 sat(vec3 c,float s){return mix(vec3(luma(c)),c,s);}
+vec3 con(vec3 c,float v){return clamp((c-.5)*v+.5,0.,1.);}
+vec3 vig(vec3 c,vec2 p,float a){
+  float v=p.x*p.y*(1.-p.x)*(1.-p.y);
+  return c*clamp(pow(v*16.,a*.5),0.,1.);
+}
+vec3 warm(vec3 c,float a){
+  c.r=mix(c.r,c.r*1.08,a);c.g=mix(c.g,c.g*1.02,a);c.b=mix(c.b,c.b*.88,a);return c;
+}
+
+vec3 seus(vec3 c){
+  c=bloom(c,uv,uBloom*1.4);c=rays(c,uv,uRay*1.3);
+  c=warm(c,uWarm*1.5);c=sat(c,uSat*1.1);c=con(c,uCon*1.05);return vig(c,uv,uVig);
+}
+vec3 bsl(vec3 c){
+  c=bloom(c,uv,uBloom*.8);
+  float l=luma(c);vec3 sh=mix(vec3(.05,.08,.15),vec3(1.),smoothstep(0.,.4,l));
+  c=mix(sh,c,.85);c=sat(c,uSat*1.2);c=con(c,uCon*1.15);return vig(c,uv,uVig*1.1);
+}
+vec3 comp(vec3 c){
+  c=bloom(c,uv,uBloom);c.g=min(c.g*1.08,1.);
+  c=sat(c,uSat*1.25);c=con(c,uCon);c=warm(c,uWarm*.5);return vig(c,uv,uVig*.8);
+}
+vec3 choc(vec3 c){
+  float g=fract(sin(dot(uv+uTime*.001,vec2(12.9898,78.233)))*43758.5453);
+  c+=(g-.5)*.03;c=bloom(c,uv,uBloom*1.2);c=rays(c,uv,uRay*.8);
+  c=pow(max(c,vec3(0.)),vec3(1./1.15));c=sat(c,uSat*.95);c=con(c,uCon*1.2);return vig(c,uv,uVig*1.3);
+}
+vec3 van(vec3 c){
+  c=bloom(c,uv,uBloom*.4);c=sat(c,uSat*.85);c=con(c,uCon*.9);c=warm(c,uWarm*.4);return vig(c,uv,uVig*.5);
+}
+
+void main(){
+  vec3 c=texture2D(tex,uv).rgb;
+  if(uShader==0)c=seus(c);
+  else if(uShader==1)c=bsl(c);
+  else if(uShader==2)c=comp(c);
+  else if(uShader==3)c=choc(c);
+  else c=van(c);
+  gl_FragColor=vec4(clamp(c,0.,1.),1.);
+}`;
+
+// ── GL Init ────────────────────────────────────────────────────
+function initGL(){
+  gl = canvas.getContext('webgl',{alpha:false,preserveDrawingBuffer:true});
+  if(!gl){ alert('WebGL not supported'); return; }
+  function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s;}
+  prog = gl.createProgram();
+  gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));
+  gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  const buf=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const loc=gl.getAttribLocation(prog,'a');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  tex=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  ['WRAP_S','WRAP_T'].forEach(k=>gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl.CLAMP_TO_EDGE));
+  ['MIN','MAG'].forEach(k=>gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k+'_FILTER'],gl.LINEAR));
+}
+
+const sm={seus:0,bsl:1,complementary:2,chocapic:3,vanilla:4};
+
+function setUnis(){
+  const u=n=>gl.getUniformLocation(prog,n);
+  gl.uniform1f(u('uBloom'),P.bloom);
+  gl.uniform1f(u('uSat'),P.saturation);
+  gl.uniform1f(u('uCon'),P.contrast);
+  gl.uniform1f(u('uRay'),P.godrays);
+  gl.uniform1f(u('uVig'),P.vignette);
+  gl.uniform1f(u('uWarm'),P.warm);
+  gl.uniform1f(u('uTime'),P.time);
+  gl.uniform1i(u('uShader'),sm[P.shader]||0);
+  gl.uniform1i(u('tex'),0);
+}
+
+// ── Render loop ────────────────────────────────────────────────
+function render(){
+  if(!videoLoaded) return;
+  P.time++;
+
+  // FPS counter
+  frameCount++;
+  const now = performance.now();
+  if(now - lastFrameTime >= 1000){
+    fps = frameCount;
+    frameCount = 0;
+    lastFrameTime = now;
+    hudFps.textContent = fps + ' FPS';
+  }
+
+  canvas.width = video.videoWidth || 1280;
+  canvas.height= video.videoHeight|| 720;
+  gl.viewport(0,0,canvas.width,canvas.height);
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,video);
+  setUnis();
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+
+  // Timeline
+  if(video.duration){
+    timeRange.value = (video.currentTime/video.duration)*100;
+    timeDisp.textContent = fmt(video.currentTime)+' / '+fmt(video.duration);
+  }
+
+  animId = requestAnimationFrame(render);
+}
+
+function fmt(s){
+  const m=Math.floor(s/60), sec=Math.floor(s%60);
+  return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0');
+}
+
+// ── File load ──────────────────────────────────────────────────
+overlay.onclick = () => document.getElementById('fileInput').click();
+
+document.getElementById('fileInput').onchange = e => {
+  const f = e.target.files[0]; if(!f) return;
+  video.src = URL.createObjectURL(f);
+  video.load();
+  video.onloadeddata = () => {
+    videoLoaded = true;
+    overlay.classList.add('hidden');
+    hud.classList.add('visible');
+    ['playBtn','screenshotBtn','recBtn','snapDlBtn','recDlBtn'].forEach(id=>document.getElementById(id).disabled=false);
+    statusTxt.textContent = 'Video ready · ' + f.name;
+    initGL();
+    cancelAnimationFrame(animId);
+    render();
+  };
+};
+
+// Drag & drop
+const wrap = document.getElementById('canvasWrap');
+wrap.addEventListener('dragover',e=>{e.preventDefault();wrap.style.outline='2px solid var(--g1)';});
+wrap.addEventListener('dragleave',()=>wrap.style.outline='');
+wrap.addEventListener('drop',e=>{
+  e.preventDefault(); wrap.style.outline='';
+  const f=e.dataTransfer.files[0];
+  if(f&&f.type.startsWith('video/')){
+    const inp=document.getElementById('fileInput');
+    const dt=new DataTransfer(); dt.items.add(f); inp.files=dt.files;
+    inp.onchange({target:inp});
+  }
+});
+
+// ── Playback ───────────────────────────────────────────────────
+function togglePlay(){
+  if(!videoLoaded) return;
+  if(playing){ video.pause(); playIcon.textContent='▶'; playing=false; }
+  else { video.play(); playIcon.textContent='⏸'; playing=true; }
+}
+
+timeRange.oninput = () => { if(video.duration) video.currentTime=(timeRange.value/100)*video.duration; };
+
+// ── Shader select ──────────────────────────────────────────────
+function selectShader(btn){
+  document.querySelectorAll('.shader-opt').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  P.shader = btn.dataset.shader;
+  hudShader.textContent = btn.dataset.name;
+  statusTxt.textContent = 'Shader: '+btn.dataset.name;
+}
+
+function setP(key,inp,valId){
+  P[key]=parseFloat(inp.value);
+  document.getElementById(valId).textContent=P[key].toFixed(2);
+}
+
+// ── Screenshot ────────────────────────────────────────────────
+function takeScreenshot(){
+  if(!videoLoaded) return;
+  const a=document.createElement('a');
+  a.download='mc-shader-frame.png';
+  a.href=canvas.toDataURL('image/png');
+  a.click();
+  exportStatus.textContent='Frame saved as PNG ✓';
+  statusTxt.textContent='Screenshot saved!';
+}
+
+// ── Recording ─────────────────────────────────────────────────
+function toggleRecord(){
+  if(!videoLoaded) return;
+  if(!isRecording) startRecord();
+  else stopRecord();
+}
+
+function startRecord(){
+  recChunks=[];
+  const stream = canvas.captureStream(30);
+  mediaRecorder = new MediaRecorder(stream, {mimeType:'video/webm;codecs=vp9'});
+  mediaRecorder.ondataavailable = e => { if(e.data.size>0) recChunks.push(e.data); };
+  mediaRecorder.onstop = () => {
+    recBlob = new Blob(recChunks, {type:'video/webm'});
+    document.getElementById('dlWebmBtn').disabled = false;
+    document.getElementById('dlBtn').disabled = false;
+    const mb = (recBlob.size/1048576).toFixed(1);
+    exportStatus.textContent = `Recording ready · ${mb} MB`;
+    recStatus.textContent = 'Done';
+    recStatus.className = 'rec-status';
+    progressWrap.classList.remove('visible');
+    hudRec.classList.remove('active');
+  };
+  mediaRecorder.start(100);
+  isRecording = true;
+  hudRec.classList.add('active');
+  document.getElementById('recLabel').textContent = 'Stop';
+  document.getElementById('recDlLabel').textContent = 'Stop Recording';
+  document.getElementById('recDlBtn').className = 'dl-btn stop-rec';
+  recStatus.textContent = '● REC';
+  recStatus.className = 'rec-status recording';
+  exportStatus.textContent = 'Recording in progress…';
+  document.getElementById('progressWrap').classList.add('visible');
+  // Animate progress bar
+  animateProgress();
+}
+
+function stopRecord(){
+  if(mediaRecorder&&mediaRecorder.state!=='inactive') mediaRecorder.stop();
+  isRecording = false;
+  document.getElementById('recLabel').textContent = 'Record';
+  document.getElementById('recDlLabel').textContent = 'Start Recording';
+  document.getElementById('recDlBtn').className = 'dl-btn record';
+}
+
+function animateProgress(){
+  if(!isRecording) return;
+  const bar = document.getElementById('progressBar');
+  let p = parseFloat(bar.style.width)||0;
+  p = Math.min(p+0.3, 95);
+  bar.style.width = p+'%';
+  if(isRecording) setTimeout(animateProgress, 100);
+}
+
+function downloadRecording(){
+  if(!recBlob) return;
+  const url = URL.createObjectURL(recBlob);
+  const a = document.createElement('a');
+  a.download = 'mc-shader-video.webm';
+  a.href = url;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),3000);
+  exportStatus.textContent = 'Download started ✓';
+  document.getElementById('progressBar').style.width='100%';
+}
+
+// Init
+initGL();
+</script>
+</body>
+</html>
